@@ -31,44 +31,9 @@
 #include "soc/rtc_cntl_reg.h"
 
 // ─────────────────────────────────────────────────────────────
-//  TÍCH HỢP ĐIỀU KHIỂN SERVO TRÊN ESP32
-//  (Tự động hỗ trợ cả Core ESP32 v2.x và v3.x mà không sợ lỗi thư viện)
+//  ĐIỀU KHIỂN SERVO CỬA BẰNG LEDC TRỰC TIẾP (CHUẨN TEST_SERVO)
 // ─────────────────────────────────────────────────────────────
-#if __has_include(<ESP32Servo.h>)
-  #include <ESP32Servo.h>
-#else
-  class Servo {
-  private:
-    int _pin = -1;
-    int _channel = 0;
-  public:
-    void attach(int pin, int channel = 0) {
-      _pin = pin;
-      _channel = channel;
-      #if defined(ESP_ARDUINO_VERSION_MAJOR) && (ESP_ARDUINO_VERSION_MAJOR >= 3)
-        ledcAttach(_pin, 50, 16);
-      #else
-        ledcSetup(_channel, 50, 16);
-        ledcAttachPin(_pin, _channel);
-      #endif
-    }
-    void write(int angle) {
-      if (_pin < 0) return;
-      angle = constrain(angle, 0, 180);
-      // Xung chuẩn an toàn cho Servo SG90/MG90S: 600µs (0°) đến 2400µs (180°)
-      // Tránh việc gửi xung <544µs khiến bánh răng servo đâm vào chốt chặn cơ khí (KẸT NGÀM -> RÚT DÒNG 1A)
-      // Chu kỳ 50Hz = 20.000µs, Timer 16-bit (0 - 65535):
-      // 600µs  = (600 / 20000) * 65535 = 1966
-      // 2400µs = (2400 / 20000) * 65535 = 7864
-      uint32_t duty = (uint32_t)(1966 + ((float)angle / 180.0f) * (7864 - 1966));
-      #if defined(ESP_ARDUINO_VERSION_MAJOR) && (ESP_ARDUINO_VERSION_MAJOR >= 3)
-        ledcWrite(_pin, duty);
-      #else
-        ledcWrite(_channel, duty);
-      #endif
-    }
-  };
-#endif
+#define PWM_CHAN_DOOR  0
 
 // ─────────────────────────────────────────────────────────────
 //  SƠ ĐỒ CHÂN (PINOUT ESP32 CHÍNH XÁC THEO YÊU CẦU)
@@ -135,7 +100,6 @@ int wifiCount = 0;
 //  KHỞI TẠO ĐỐI TƯỢNG
 // ─────────────────────────────────────────────────────────────
 DHT dht(PIN_DHT, DHTTYPE);
-Servo servoDoor;
 WebServer webServer(80);
 DNSServer dnsServer;
 WebSocketsClient wsClient;
@@ -169,7 +133,13 @@ String relayRead(uint8_t pin) {
 
 void adjustDoorAngle(int angle) {
   doorAngle = constrain(angle, 0, 90);
-  servoDoor.write(doorAngle);
+  uint32_t duty = (uint32_t)(1966 + ((float)doorAngle / 180.0f) * (7864 - 1966));
+#if defined(ESP_ARDUINO_VERSION_MAJOR) && (ESP_ARDUINO_VERSION_MAJOR >= 3)
+  ledcWrite(PIN_DOOR, duty);
+#else
+  ledcWrite(PWM_CHAN_DOOR, duty);
+#endif
+  Serial.printf("🚪 [SERVO] Cửa góc: %d° (Duty: %u)\n", doorAngle, duty);
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -536,9 +506,17 @@ void setup() {
 
   dht.begin();
   
-  // Khởi tạo Duy nhất 1 Servo Cửa (D13: 0 - 90 độ)
-  servoDoor.attach(PIN_DOOR, 0);
-  servoDoor.write(0);
+  // Khởi tạo PWM cho Servo Cửa (D13)
+#if defined(ESP_ARDUINO_VERSION_MAJOR) && (ESP_ARDUINO_VERSION_MAJOR >= 3)
+  ledcAttach(PIN_DOOR, 50, 16);
+#else
+  ledcSetup(PWM_CHAN_DOOR, 50, 16);
+  ledcAttachPin(PIN_DOOR, PWM_CHAN_DOOR);
+#endif
+
+  // Đặt vị trí cửa ban đầu: 0 độ (Đóng cửa)
+  adjustDoorAngle(0);
+  delay(800); // Đợi servo quay xong và ổn định dòng trước khi bật sóng WiFi!
 
   // Cấu hình WebSocket SSL Port 443
   Serial.printf("🌐 [WSS] beginSSL %s:%d%s\n", MQTT_HOST, MQTT_PORT, MQTT_PATH);
