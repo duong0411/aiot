@@ -26,6 +26,8 @@
 #include <MQTTPubSubClient.h>
 #include "DHT.h"
 #include <ArduinoJson.h>
+#include "soc/soc.h"
+#include "soc/rtc_cntl_reg.h"
 
 // ─────────────────────────────────────────────────────────────
 //  TÍCH HỢP ĐIỀU KHIỂN SERVO TRÊN ESP32
@@ -509,6 +511,7 @@ void clearDoubleResetFlag() {
 //  SETUP
 // ─────────────────────────────────────────────────────────────
 void setup() {
+  WRITE_PERI_REG(RTC_CNTL_BROWN_OUT_REG, 0); // Vô hiệu hóa Brownout Detector chống sụt áp nguồn tức thời gây reboot loop
   Serial.begin(115200);
   delay(300);
   Serial.println("\n╔════════════════════════════════════╗");
