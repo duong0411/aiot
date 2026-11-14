@@ -6,6 +6,7 @@ require('dotenv').config();
 
 const authRoutes = require('./routes/auth.routes');
 const nodeRoutes = require('./routes/node.routes');
+const faceRoutes = require('./routes/face.routes');
 const brokerService = require('./services/broker.service');
 const mqttService = require('./services/mqtt.service');
 const XiaoZhiService = require('./services/xiaozhi.service');
@@ -15,8 +16,9 @@ const server = http.createServer(app);
 
 // Middleware
 app.use(cors());
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+// Embedding 128-d JSON có thể lớn hơn mặc định
+app.use(express.json({ limit: '2mb' }));
+app.use(express.urlencoded({ extended: true, limit: '2mb' }));
 
 // 1. Khởi chạy Broker MQTT & WebSockets nội bộ
 const MQTT_TCP_PORT = process.env.MQTT_TCP_PORT || 1883;
@@ -42,6 +44,7 @@ mongoose.connect(process.env.MONGODB_URI || 'mongodb://localhost:27017/alot_db')
 // 3. API Routes
 app.use('/api/auth', authRoutes);
 app.use('/api/nodes', nodeRoutes);
+app.use('/api/faces', faceRoutes);
 
 // Health check
 app.get('/', (req, res) => {
@@ -59,7 +62,15 @@ app.get('/', (req, res) => {
         register: 'POST /api/auth/register',
         login: 'POST /api/auth/login',
         resetPassword: 'POST /api/auth/reset-password',
-        profile: 'GET /api/auth/profile (Bearer token)'
+        profile: 'GET /api/auth/profile (Bearer token)',
+        chipId: 'PUT /api/auth/chip-id (Bearer token) — lưu Chip ID nhà'
+      },
+      faces: {
+        list: 'GET /api/faces (Bearer)',
+        register: 'POST /api/faces/register (Bearer) — lưu embedding MongoDB',
+        sample: 'POST /api/faces/sample (Bearer)',
+        identify: 'POST /api/faces/identify (Bearer) — 1:N matching từ xa',
+        remove: 'DELETE /api/faces/:personId (Bearer)'
       }
     }
   });

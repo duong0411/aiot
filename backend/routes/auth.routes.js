@@ -10,5 +10,6 @@ router.post('/reset-password', authController.resetPassword);
 
 // Protected routes (cần JWT token)
 router.get('/profile', authMiddleware, authController.getProfile);
+router.put('/chip-id', authMiddleware, authController.updateChipId);
 
 module.exports = router;

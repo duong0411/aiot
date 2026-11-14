@@ -10,10 +10,22 @@ const generateToken = (userId) => {
   );
 };
 
+const userPublic = (user) => ({
+  id: user._id,
+  name: user.name,
+  email: user.email,
+  phone: user.phone,
+  role: user.role,
+  chipId: user.chipId || '',
+  avatar: user.avatar,
+  lastLogin: user.lastLogin,
+  createdAt: user.createdAt,
+});
+
 // POST /api/auth/register
 exports.register = async (req, res) => {
   try {
-    const { name, email, phone, password } = req.body;
+    const { name, email, phone, password, chipId } = req.body;
 
     if (!name || !email || !password) {
       return res.status(400).json({ 
@@ -31,6 +43,7 @@ exports.register = async (req, res) => {
 
     const cleanEmail = email.toLowerCase().trim();
     const cleanPhone = phone ? phone.trim() : '';
+    const cleanChip = chipId != null ? String(chipId).trim() : '';
 
     // Kiểm tra trùng lặp Email
     const existingUser = await User.findOne({ email: cleanEmail });
@@ -51,6 +64,7 @@ exports.register = async (req, res) => {
       email: cleanEmail,
       phone: cleanPhone,
       password,
+      chipId: cleanChip,
     });
 
     await Device.create({ userId: user._id });
@@ -62,14 +76,7 @@ exports.register = async (req, res) => {
       message: 'Đăng ký tài khoản thành công!',
       data: {
         token,
-        user: {
-          id: user._id,
-          name: user.name,
-          email: user.email,
-          phone: user.phone,
-          role: user.role,
-          createdAt: user.createdAt,
-        },
+        user: userPublic(user),
       },
     });
   } catch (err) {
@@ -122,15 +129,7 @@ exports.login = async (req, res) => {
       message: 'Đăng nhập thành công!',
       data: {
         token,
-        user: {
-          id: user._id,
-          name: user.name,
-          email: user.email,
-          phone: user.phone,
-          role: user.role,
-          lastLogin: user.lastLogin,
-          createdAt: user.createdAt,
-        },
+        user: userPublic(user),
       },
     });
   } catch (err) {
@@ -180,9 +179,46 @@ exports.getProfile = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Không tìm thấy người dùng' });
     }
 
-    res.json({ success: true, data: { user } });
+    res.json({ success: true, data: { user: userPublic(user) } });
   } catch (err) {
     console.error('Get profile error:', err);
+    res.status(500).json({ success: false, message: 'Lỗi server' });
+  }
+};
+
+// PUT /api/auth/chip-id — lưu Chip ID nhà vào MongoDB (Face AIoT)
+exports.updateChipId = async (req, res) => {
+  try {
+    const cleanChip = req.body?.chipId != null ? String(req.body.chipId).trim() : '';
+    if (!cleanChip) {
+      return res.status(400).json({
+        success: false,
+        message: 'Chip ID không được để trống',
+      });
+    }
+    if (cleanChip.length > 64) {
+      return res.status(400).json({
+        success: false,
+        message: 'Chip ID tối đa 64 ký tự',
+      });
+    }
+
+    const user = await User.findByIdAndUpdate(
+      req.userId,
+      { $set: { chipId: cleanChip } },
+      { new: true }
+    );
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'Không tìm thấy người dùng' });
+    }
+
+    res.json({
+      success: true,
+      message: 'Đã lưu Chip ID',
+      data: { user: userPublic(user) },
+    });
+  } catch (err) {
+    console.error('Update chipId error:', err);
     res.status(500).json({ success: false, message: 'Lỗi server' });
   }
 };

@@ -62,6 +62,13 @@ const userSchema = new mongoose.Schema({
     ref: 'Home',
     default: null,
   },
+  /// Chip ID nhà ESP (Face AIoT / SmartHome) — tự nạp khi login
+  chipId: {
+    type: String,
+    trim: true,
+    default: '',
+    maxlength: [64, 'Chip ID tối đa 64 ký tự'],
+  },
   resetPasswordToken: {
     type: String,
     default: null,
