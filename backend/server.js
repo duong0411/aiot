@@ -106,6 +106,37 @@ app.get('/health', (req, res) => {
   });
 });
 
+/** Smoke-test read-only MCP tools trên process đang chạy (không điều khiển actuator). */
+app.get('/health/tool/:name', (req, res) => {
+  const allowed = new Set([
+    'read_greenhouse_status',
+    'read_temperature',
+    'read_humidity',
+    'read_air_quality',
+    'read_home_status',
+  ]);
+  const name = String(req.params.name || '');
+  if (!allowed.has(name)) {
+    res.status(400).json({
+      ok: false,
+      message: 'Chỉ cho phép tool đọc: ' + [...allowed].join(', '),
+    });
+    return;
+  }
+  try {
+    const text = XiaoZhiService.handleTool(name, {});
+    res.json({
+      ok: true,
+      tool: name,
+      xiaozhi: !!XiaoZhiService.connected,
+      mqtt: !!(mqttService.client && mqttService.client.connected),
+      result: text,
+    });
+  } catch (e) {
+    res.status(500).json({ ok: false, tool: name, error: e.message });
+  }
+});
+
 // 404 handler
 app.use((req, res) => {
   res.status(404).json({ success: false, message: 'Endpoint không tồn tại' });
