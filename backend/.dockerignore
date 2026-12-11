@@ -1,0 +1,18 @@
+node_modules
+npm-debug.log
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+tests
+test-results
+test_*.js
+simulate_*.js
+check_status.js
+full_check.js
+.DS_Store
+*.md
+# Giữ faceServiceAccountKey.json + serviceAccountKey.json trong image (COPY .)
+# Không ignore các file key — cần cho FCM trong container
+# JWT Xiaozhi chỉ qua compose env_file — không bake vào image

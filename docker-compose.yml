@@ -1,0 +1,62 @@
+services:
+  # 1. Cơ sở dữ liệu MongoDB
+  mongodb:
+    image: mongo:8.0
+    container_name: alot-mongodb
+    restart: unless-stopped
+    ports:
+      # Public bind 27018 — matching mặt từ xa NÊN dùng HTTPS API (không mở Mongo trần).
+      # Compass LAN: mongodb://<IP-LAN>:27018/alot_db
+      # WAN: chỉ nên qua Cloudflare Tunnel / SSH tunnel. API public: https://duynguyen.io.vn/api/faces
+      - "27018:27017"
+    volumes:
+      - alot_mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+    networks:
+      - alot_network
+
+  # 2. AloT Backend (API Server + MQTT Broker TCP/WS)
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    image: duong0411/alot-backend:latest
+    container_name: alot-backend
+    restart: unless-stopped
+    depends_on:
+      mongodb:
+        # server.js chỉ kết nối MongoDB 1 lần lúc khởi động -> phải đợi Mongo sẵn sàng
+        condition: service_healthy
+    ports:
+      - "3000:3000"   # HTTP REST API & WebSocket /mqtt
+      - "1883:1883"   # MQTT Broker TCP (ESP32/ESP8266)
+      - "8083:8083"   # MQTT Broker WebSocket độc lập
+    env_file:
+      - ./backend/.env
+    environment:
+      # Ghi đè giá trị trong .env: trong mạng Docker, host của Mongo là 'mongodb'
+      - PORT=3000
+      - MONGODB_URI=mongodb://mongodb:27017/alot_db
+      - MQTT_TCP_PORT=1883
+      - MQTT_WS_PORT=8083
+      - MQTT_URL=mqtt://127.0.0.1:1883
+      - CHIP_LIVING=123
+      - CHIP_BEDROOM=456
+      - CHIP_NHAKINH=nhakinh
+      - LED_MQTT_DEVICE=classroom_led
+      # XIAOZHI_URL lấy từ env_file backend/.env (token MCP — không commit)
+    networks:
+      - alot_network
+
+volumes:
+  alot_mongo_data:
+    driver: local
+
+networks:
+  alot_network:
+    driver: bridge
