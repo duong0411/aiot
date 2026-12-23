@@ -17,13 +17,6 @@ const userSchema = new mongoose.Schema({
     trim: true,
     match: [/^\S+@\S+\.\S+$/, 'Email không hợp lệ'],
   },
-  phone: {
-    type: String,
-    sparse: true,
-    unique: true,
-    trim: true,
-    match: [/^(0[3|5|7|8|9])+([0-9]{8})$/, 'Số điện thoại không hợp lệ'],
-  },
   password: {
     type: String,
     minlength: [6, 'Mật khẩu ít nhất 6 ký tự'],
@@ -69,6 +62,14 @@ const userSchema = new mongoose.Schema({
     default: '',
     maxlength: [64, 'Chip ID tối đa 64 ký tự'],
   },
+  /// FCM / FID tokens (Face AIoT Android) — nhận cảnh báo gas khi tắt app
+  fcmTokens: [
+    {
+      token: { type: String, required: true },
+      platform: { type: String, default: 'android' },
+      updatedAt: { type: Date, default: Date.now },
+    },
+  ],
   resetPasswordToken: {
     type: String,
     default: null,
@@ -92,9 +93,6 @@ const userSchema = new mongoose.Schema({
 // Validate conditionally based on provider
 userSchema.pre('validate', function(next) {
   if (this.provider === 'local') {
-    if (!this.phone) {
-      this.invalidate('phone', 'Số điện thoại không được để trống');
-    }
     if (!this.password && this.isNew) {
       this.invalidate('password', 'Mật khẩu không được để trống');
     }

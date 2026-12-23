@@ -14,7 +14,6 @@ const userPublic = (user) => ({
   id: user._id,
   name: user.name,
   email: user.email,
-  phone: user.phone,
   role: user.role,
   chipId: user.chipId || '',
   avatar: user.avatar,
@@ -25,7 +24,7 @@ const userPublic = (user) => ({
 // POST /api/auth/register
 exports.register = async (req, res) => {
   try {
-    const { name, email, phone, password, chipId } = req.body;
+    const { name, email, password, chipId } = req.body;
 
     if (!name || !email || !password) {
       return res.status(400).json({ 
@@ -42,7 +41,7 @@ exports.register = async (req, res) => {
     }
 
     const cleanEmail = email.toLowerCase().trim();
-    const cleanPhone = phone ? phone.trim() : '';
+
     const cleanChip = chipId != null ? String(chipId).trim() : '';
 
     // Kiểm tra trùng lặp Email
@@ -51,18 +50,10 @@ exports.register = async (req, res) => {
       return res.status(409).json({ success: false, message: 'Email này đã được sử dụng' });
     }
 
-    // Nếu có SĐT, kiểm tra trùng SĐT
-    if (cleanPhone) {
-      const existingPhone = await User.findOne({ phone: cleanPhone });
-      if (existingPhone) {
-        return res.status(409).json({ success: false, message: 'Số điện thoại này đã được sử dụng' });
-      }
-    }
-
     const user = await User.create({
       name: name.trim(),
       email: cleanEmail,
-      phone: cleanPhone,
+
       password,
       chipId: cleanChip,
     });
@@ -97,18 +88,16 @@ exports.login = async (req, res) => {
     if (!email || !password) {
       return res.status(400).json({
         success: false,
-        message: 'Vui lòng nhập email/SĐT và mật khẩu',
+        message: 'Vui lòng nhập email và mật khẩu',
       });
     }
 
+    if (typeof email !== 'string' || !/^\S+@\S+\.\S+$/.test(email.trim())) {
+      return res.status(400).json({success:false,message:'Email không hợp lệ'});
+    }
     const cleanInput = email.toLowerCase().trim();
 
-    const user = await User.findOne({ 
-      $or: [
-        { email: cleanInput },
-        { phone: email.trim() } 
-      ]
-    }).select('+password');
+    const user = await User.findOne({ email: cleanInput }).select('+password');
 
     if (!user || !user.isActive) {
       return res.status(401).json({ success: false, message: 'Tài khoản hoặc mật khẩu không chính xác' });
@@ -144,18 +133,19 @@ exports.resetPassword = async (req, res) => {
     const { email, newPassword } = req.body;
 
     if (!email || !newPassword) {
-      return res.status(400).json({ success: false, message: 'Vui lòng cung cấp email/SĐT và mật khẩu mới' });
+      return res.status(400).json({ success: false, message: 'Vui lòng cung cấp email và mật khẩu mới' });
     }
 
     if (newPassword.length < 6) {
       return res.status(400).json({ success: false, message: 'Mật khẩu mới phải từ 6 ký tự trở lên' });
     }
 
+    if (typeof email !== 'string' || !/^\S+@\S+\.\S+$/.test(email.trim())) {
+      return res.status(400).json({success:false,message:'Email không hợp lệ'});
+    }
     const cleanInput = email.toLowerCase().trim();
 
-    const user = await User.findOne({
-      $or: [{ email: cleanInput }, { phone: email.trim() }]
-    });
+    const user = await User.findOne({ email: cleanInput });
 
     if (!user) {
       return res.status(404).json({ success: false, message: 'Không tìm thấy tài khoản tương ứng' });

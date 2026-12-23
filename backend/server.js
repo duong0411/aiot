@@ -17,9 +17,9 @@ const server = http.createServer(app);
 
 // Middleware
 app.use(cors());
-// Embedding 128-d JSON có thể lớn hơn mặc định
-app.use(express.json({ limit: '2mb' }));
-app.use(express.urlencoded({ extended: true, limit: '2mb' }));
+// Embedding 256-d kèm ảnh log PNG/JPEG
+app.use(express.json({ limit: '8mb' }));
+app.use(express.urlencoded({ extended: true, limit: '8mb' }));
 
 // 1. Khởi chạy Broker MQTT & WebSockets nội bộ
 const MQTT_TCP_PORT = process.env.MQTT_TCP_PORT || 1883;

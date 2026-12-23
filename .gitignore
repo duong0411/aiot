@@ -27,6 +27,14 @@ build/
 # Node.js
 node_modules/
 backend/node_modules/
+backend/serviceAccountKey.json
+backend/faceServiceAccountKey.json
+**/firebase-adminsdk*.json
+**/serviceAccount.json
 backend/test_*.js
 backend/check_status.js
 backend/full_check.js
+app_ocr/
+face_logs/
+
+backups/
