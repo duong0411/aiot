@@ -1,10 +1,10 @@
 const Face = require('../models/face.model');
 const FaceSetting = require('../models/faceSetting.model');
 const crypto = require('crypto');
-const { EMBEDDING_DIM } = require('../config/face');
+const { EMBEDDING_DIM, EMBEDDING_MODEL } = require('../config/face');
 const { saveIdentifyImage } = require('../services/faceLog.service');
 
-const DEFAULT_THRESHOLD = 0.45;
+const DEFAULT_THRESHOLD = 0.502;
 
 /** Đọc ngưỡng cosine từ MongoDB. Ghi DEFAULT_THRESHOLD để bản ghi cũ không giữ ngưỡng trước đó. */
 async function loadThreshold() {
@@ -44,8 +44,19 @@ function isEmbedding(e) {
   return Array.isArray(e) && e.length === EMBEDDING_DIM && e.every((x) => Number.isFinite(Number(x)));
 }
 
-/** Bỏ mẫu của model cũ (512 chiều), không so khớp được với model hiện tại. */
+/** App cũ không gửi model hoặc gửi model khác: chặn để không trộn vector. */
+function rejectOldModel(req, res) {
+  if (req.body.model === EMBEDDING_MODEL) return false;
+  res.status(400).json({
+    success: false,
+    message: 'Ứng dụng đang dùng model nhận diện cũ, hãy cập nhật bản mới',
+  });
+  return true;
+}
+
+/** Bỏ mẫu của model cũ, không so khớp được với model hiện tại. */
 function currentEmbeddings(face) {
+  if (face.embeddingModel !== EMBEDDING_MODEL) return [];
   return (face.embeddings || []).filter((e) => Array.isArray(e) && e.length === EMBEDDING_DIM);
 }
 
@@ -64,7 +75,7 @@ exports.list = async (req, res) => {
   try {
     const [faces, threshold] = await Promise.all([
       Face.find({})
-        .select('personId name embeddings createdAt updatedAt ownerId')
+        .select('personId name embeddings embeddingModel createdAt updatedAt ownerId')
         .populate('ownerId', 'name chipId')
         .sort({ createdAt: -1 })
         .lean(),
@@ -105,6 +116,7 @@ exports.register = async (req, res) => {
         message: `Cần name + embedding (mảng float ${EMBEDDING_DIM} chiều)`,
       });
     }
+    if (rejectOldModel(req, res)) return;
     const emb = l2(embedding.map(Number));
     const trimmed = String(name).trim();
     const sameName = await Face.findOne({
@@ -126,7 +138,7 @@ exports.register = async (req, res) => {
     const faces = await Face.find({}).lean();
     let matched = null;
     for (const item of faces) {
-      const score = scorePerson(emb, item.embeddings || []);
+      const score = scorePerson(emb, currentEmbeddings(item));
       if (score >= thr && (!matched || score > matched.score)) {
         matched = { name: item.name, score };
       }
@@ -141,7 +153,7 @@ exports.register = async (req, res) => {
     if (stale) {
       const face = await Face.findOneAndUpdate(
         { _id: sameName._id },
-        { $set: { embeddings: [emb] } },
+        { $set: { embeddings: [emb], embeddingModel: EMBEDDING_MODEL } },
         { new: true }
       );
       if (face) {
@@ -163,6 +175,7 @@ exports.register = async (req, res) => {
       personId: personId || `face_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
       name: trimmed,
       embeddings: [emb],
+      embeddingModel: EMBEDDING_MODEL,
     });
 
     res.status(201).json({
@@ -188,11 +201,13 @@ exports.addSample = async (req, res) => {
     if (!personId || !isEmbedding(embedding)) {
       return res.status(400).json({ success: false, message: `Cần personId + embedding ${EMBEDDING_DIM} chiều` });
     }
+    if (rejectOldModel(req, res)) return;
     const face = await Face.findOne({ ownerId: req.userId, personId });
     if (!face) {
       return res.status(404).json({ success: false, message: 'Không tìm thấy người' });
     }
     face.embeddings = [...currentEmbeddings(face), l2(embedding.map(Number))].slice(-5);
+    face.embeddingModel = EMBEDDING_MODEL;
     await face.save();
     res.json({
       success: true,
@@ -218,6 +233,7 @@ exports.identify = async (req, res) => {
         message: `Cần embedding (mảng float ${EMBEDDING_DIM} chiều)`,
       });
     }
+    if (rejectOldModel(req, res)) return;
     const probe = l2(embedding.map(Number));
     const thr = await loadThreshold();
     const faces = await Face.find({}).populate('ownerId', 'name').lean();
@@ -228,7 +244,7 @@ exports.identify = async (req, res) => {
         personId: f.personId,
         name: f.name,
         ownerName: f.ownerId && f.ownerId.name ? f.ownerId.name : '',
-        score: scorePerson(probe, f.embeddings || []),
+        score: scorePerson(probe, currentEmbeddings(f)),
         sampleCount: currentEmbeddings(f).length,
       }))
       .sort((a, b) => b.score - a.score);

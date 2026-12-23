@@ -3,7 +3,7 @@ const { EMBEDDING_DIM } = require('../config/face');
 
 /**
  * Gallery khuôn mặt 1:N — lưu embedding trên MongoDB Docker (public qua API HTTPS).
- * embedding: vector 256 float (IR50 e256), L2-normalized phía client.
+ * embedding: vector 256 float (SFace IR50 e256), L2-normalized phía client.
  */
 const faceSchema = new mongoose.Schema(
   {
@@ -23,6 +23,8 @@ const faceSchema = new mongoose.Schema(
       required: true,
       trim: true,
     },
+    /** Model tạo ra embeddings; bản ghi thiếu trường này là của model cũ. */
+    embeddingModel: { type: String },
     /** Nhiều mẫu / người — match lấy max cosine */
     embeddings: {
       type: [[Number]],
